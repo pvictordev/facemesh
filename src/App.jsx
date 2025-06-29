@@ -1,6 +1,6 @@
 import "./App.css";
 
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import * as faceLandmarksDetection from "@tensorflow-models/face-landmarks-detection";
 import * as tf from "@tensorflow/tfjs";
 import Webcam from "react-webcam";
@@ -10,14 +10,90 @@ function App() {
   const webcamRef = useRef(null);
   const canvasRef = useRef(null);
 
-  const runFacemesh = async () => {
+  const [isDragging, setIsDragging] = useState(false);
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
+  const [cardPosition, setCardPosition] = useState({ x: 0, y: 0 });
+
+  // Initialize card position to center of screen
+  useEffect(() => {
+    const centerX = (window.innerWidth - 640) / 2;
+    const centerY = (window.innerHeight - 480) / 2;
+    setCardPosition({ x: centerX, y: centerY });
+  }, []);
+
+  // Mouse event handlers
+  const handleMouseDown = (e) => {
+    setIsDragging(true);
+    setDragOffset({
+      x: e.clientX - cardPosition.x,
+      y: e.clientY - cardPosition.y,
+    });
+  };
+
+  const handleMouseMove = (e) => {
+    if (isDragging) {
+      let newX = e.clientX - dragOffset.x;
+      let newY = e.clientY - dragOffset.y;
+
+      // Constrain to window boundaries
+      newX = Math.max(0, Math.min(newX, window.innerWidth - 640));
+      newY = Math.max(0, Math.min(newY, window.innerHeight - 480));
+
+      setCardPosition({ x: newX, y: newY });
+    }
+  };
+
+  const handleMouseUp = () => setIsDragging(false);
+
+  // Touch event handlers
+  const handleTouchStart = (e) => {
+    const touch = e.touches[0];
+    setIsDragging(true);
+    setDragOffset({
+      x: touch.clientX - cardPosition.x,
+      y: touch.clientY - cardPosition.y,
+    });
+  };
+
+  const handleTouchMove = (e) => {
+    if (isDragging) {
+      const touch = e.touches[0];
+      let newX = touch.clientX - dragOffset.x;
+      let newY = touch.clientY - dragOffset.y;
+
+      // Constrain to window boundaries
+      newX = Math.max(0, Math.min(newX, window.innerWidth - 640));
+      newY = Math.max(0, Math.min(newY, window.innerHeight - 480));
+
+      setCardPosition({ x: newX, y: newY });
+    }
+  };
+
+  const handleTouchEnd = () => setIsDragging(false);
+
+  // Add global event listeners for drag functionality
+  useEffect(() => {
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    window.addEventListener("touchmove", handleTouchMove);
+    window.addEventListener("touchend", handleTouchEnd);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", handleTouchEnd);
+    };
+  });
+
+  const initializeFaceMesh = async () => {
     try {
       console.log("Starting to load face mesh model...");
 
       await tf.ready();
       console.log("TensorFlow.js ready");
 
-      // Try BlazeFace model first for better compatibility
+      // Load MediaPipe Face Mesh model
       const model = await faceLandmarksDetection.createDetector(
         faceLandmarksDetection.SupportedModels.MediaPipeFaceMesh,
         {
@@ -29,39 +105,17 @@ function App() {
       console.log("Model loaded successfully:", model);
 
       // Wait for video to be ready
-      const waitForVideo = () => {
-        return new Promise((resolve) => {
-          const checkVideo = () => {
-            if (
-              webcamRef.current &&
-              webcamRef.current.video &&
-              webcamRef.current.video.readyState === 4
-            ) {
-              console.log("Video is ready!");
-              resolve();
-            } else {
-              console.log(
-                "Waiting for video...",
-                webcamRef.current?.video?.readyState
-              );
-              setTimeout(checkVideo, 100);
-            }
-          };
-          checkVideo();
-        });
-      };
+      await waitForVideoReady();
 
-      await waitForVideo();
-
-      // Set up detection loop
-      const detectFrame = async () => {
+      // Start detection loop
+      const detectionLoop = async () => {
         if (!webcamRef.current || !webcamRef.current.video) return;
 
-        await detect(model);
-        requestAnimationFrame(detectFrame);
+        await detectFaces(model);
+        requestAnimationFrame(detectionLoop);
       };
 
-      detectFrame();
+      detectionLoop();
     } catch (error) {
       console.error("Error loading model:", error);
       console.error("Error details:", {
@@ -72,12 +126,37 @@ function App() {
     }
   };
 
-  const detect = async (model) => {
+  // Wait for video element to be ready
+  const waitForVideoReady = () => {
+    return new Promise((resolve) => {
+      const checkVideo = () => {
+        if (
+          webcamRef.current &&
+          webcamRef.current.video &&
+          webcamRef.current.video.readyState === 4
+        ) {
+          console.log("Video is ready!");
+          resolve();
+        } else {
+          console.log(
+            "Waiting for video...",
+            webcamRef.current?.video?.readyState
+          );
+          setTimeout(checkVideo, 100);
+        }
+      };
+      checkVideo();
+    });
+  };
+
+  // Detect faces and draw mesh
+  const detectFaces = async (model) => {
     if (webcamRef.current && webcamRef.current.video.readyState === 4) {
       const video = webcamRef.current.video;
       const videoWidth = video.videoWidth;
       const videoHeight = video.videoHeight;
 
+      // Initialize canvas if not already done
       if (!canvasRef.current._initialized) {
         canvasRef.current.width = videoWidth;
         canvasRef.current.height = videoHeight;
@@ -100,11 +179,12 @@ function App() {
         const tempCtx = tempCanvas.getContext("2d");
         tempCtx.drawImage(video, 0, 0, videoWidth, videoHeight);
 
-        // Try detection with the canvas
+        // Detect faces
         const predictions = await model.estimateFaces(tempCanvas);
 
         console.log("Detection results:", predictions);
 
+        // Clear canvas and draw mesh
         const ctx = canvasRef.current.getContext("2d");
         ctx.clearRect(0, 0, videoWidth, videoHeight);
         console.log("Canvas context obtained:", ctx);
@@ -133,14 +213,28 @@ function App() {
     }
   };
 
+  // Start face mesh detection on component mount
   useEffect(() => {
-    runFacemesh();
+    initializeFaceMesh();
   }, []);
 
   return (
-    <div className="App">
-      <header className="App-header">
-        <div style={{ position: "relative", width: 640, height: 480 }}>
+    <div className="app">
+      <header className="app-header">
+        <div
+          className="facemesh-card"
+          style={{
+            position: "absolute",
+            left: cardPosition.x,
+            top: cardPosition.y,
+            width: 640,
+            height: 480,
+            cursor: isDragging ? "grabbing" : "grab",
+            zIndex: 10,
+          }}
+          onMouseDown={handleMouseDown}
+          onTouchStart={handleTouchStart}
+        >
           <Webcam
             ref={webcamRef}
             style={{
@@ -158,7 +252,6 @@ function App() {
             }}
             mirrored={true}
           />
-
           <canvas
             ref={canvasRef}
             style={{

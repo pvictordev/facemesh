@@ -88,10 +88,7 @@ function App() {
 
   const initializeFaceMesh = async () => {
     try {
-      console.log("Starting to load face mesh model...");
-
       await tf.ready();
-      console.log("TensorFlow.js ready");
 
       // Load MediaPipe Face Mesh model
       const model = await faceLandmarksDetection.createDetector(
@@ -101,8 +98,6 @@ function App() {
           refineLandmarks: true,
         }
       );
-
-      console.log("Model loaded successfully:", model);
 
       // Wait for video to be ready
       await waitForVideoReady();
@@ -135,13 +130,8 @@ function App() {
           webcamRef.current.video &&
           webcamRef.current.video.readyState === 4
         ) {
-          console.log("Video is ready!");
           resolve();
         } else {
-          console.log(
-            "Waiting for video...",
-            webcamRef.current?.video?.readyState
-          );
           setTimeout(checkVideo, 100);
         }
       };
@@ -161,18 +151,9 @@ function App() {
         canvasRef.current.width = videoWidth;
         canvasRef.current.height = videoHeight;
         canvasRef.current._initialized = true;
-        console.log(
-          "Initialized canvas with dimensions:",
-          videoWidth,
-          "x",
-          videoHeight
-        );
       }
 
       try {
-        console.log("Attempting face detection...");
-        console.log("Video dimensions:", videoWidth, "x", videoHeight);
-
         const tempCanvas = document.createElement("canvas");
         tempCanvas.width = videoWidth;
         tempCanvas.height = videoHeight;
@@ -182,34 +163,20 @@ function App() {
         // Detect faces
         const predictions = await model.estimateFaces(tempCanvas);
 
-        console.log("Detection results:", predictions);
-
         // Clear canvas and draw mesh
         const ctx = canvasRef.current.getContext("2d");
         ctx.clearRect(0, 0, videoWidth, videoHeight);
-        console.log("Canvas context obtained:", ctx);
-        console.log("Canvas element:", canvasRef.current);
 
         if (predictions.length > 0) {
-          console.log("Drawing mesh for", predictions.length, "faces");
-          console.log("First prediction:", predictions[0]);
           try {
             drawMesh(predictions, ctx);
-            console.log("drawMesh completed successfully");
           } catch (drawError) {
             console.error("Error in drawMesh:", drawError);
           }
-        } else {
-          console.log("No faces detected");
         }
       } catch (detectionError) {
         console.error("Error during face detection:", detectionError);
       }
-    } else {
-      console.log(
-        "Video not ready. Ready state:",
-        webcamRef.current?.video?.readyState
-      );
     }
   };
 

@@ -88,19 +88,14 @@ export const TRIANGULATION = [
 export const drawMesh = (predictions, ctx) => {
   if (predictions.length > 0) {
     predictions.forEach((prediction) => {
-      console.log("Prediction:", prediction);
-      console.log("Keypoints:", prediction.keypoints);
-
       const keypoints = prediction.keypoints;
 
       if (!keypoints || keypoints.length === 0) {
-        console.log("No keypoints found");
         return;
       }
 
       // Check if keypoints are in the expected format
       const firstPoint = keypoints[0];
-      console.log("First keypoint:", firstPoint);
 
       // Handle different keypoint formats
       let points;
@@ -115,11 +110,8 @@ export const drawMesh = (predictions, ctx) => {
         // Format: [{x, y}, {x, y}, ...]
         points = keypoints.map((point) => [point.x, point.y]);
       } else {
-        console.log("Unknown keypoint format:", firstPoint);
         return;
       }
-
-      console.log("Processed points:", points.slice(0, 5));
 
       // Draw the face mesh using triangulation
       if (points.length > 0) {
